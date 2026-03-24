@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Sistema de Seguimiento Financiero</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; font-size: 13px; color: #333; margin: 0; background: #f4f6f8; }
+        .tabs { display: flex; background: #217346; color: white; padding: 10px 20px 0; }
+        .tab-button { padding: 10px 20px; cursor: pointer; border: none; background: none; color: white; border-radius: 5px 5px 0 0; }
+        .tab-button.active { background: white; color: #217346; font-weight: bold; }
+        .content { padding: 20px; display: none; }
+        .content.active { display: block; }
+        
+        /* Estilo Tabla Excel */
+        .toolbar { background: white; padding: 15px; border-bottom: 1px solid #ddd; display: flex; gap: 10px; flex-wrap: wrap; }
+        table { border-collapse: collapse; width: 100%; background: white; }
+        th, td { border: 1px solid #ddd; padding: 6px 10px; text-align: left; }
+        th { background: #f8f9fa; position: sticky; top: 0; }
+        tr:hover { background-color: #f1f1f1; }
+        
+        /* Inputs de Filtros */
+        .filter-row input { width: 90%; padding: 4px; border: 1px solid #ccc; font-size: 11px; }
+        
+        /* Categorizador */
+        .badge-pending { background: #ffeb3b; padding: 2px 5px; border-radius: 3px; cursor: pointer; font-size: 10px; border: 1px solid #dbc400; }
+        .import-group { border: 1px solid #ddd; padding: 10px; border-radius: 5px; background: #fff; }
+        .import-group h4 { margin: 0 0 10px 0; color: #217346; }
+    </style>
+</head>
+<body>
+
+<div class="tabs">
+    <button class="tab-button active" onclick="showTab('bancos')">🏦 Gastos Bancarios</button>
+    <button class="tab-button" onclick="showTab('ventas')">💰 Ventas</button>
+</div>
+
+<div id="bancos" class="content active">
+    <div class="toolbar">
+        <div class="import-group">
+            <h4>BBVA</h4>
+            <input type="file" id="import-bbva-mc" hidden onchange="processFile(this, 'BBVA-MC')">
+            <button onclick="document.getElementById('import-bbva-mc').click()">Cta MC</button>
+            <input type="file" id="import-bbva-mt" hidden onchange="processFile(this, 'BBVA-MT')">
+            <button onclick="document.getElementById('import-bbva-mt').click()">Cta MT</button>
+            <button onclick="alert('Selecciona el extracto de Tarjeta 1, 2 o 3')">Tarjetas (1-3)</button>
+        </div>
+        <div class="import-group">
+            <h4>Sabadell</h4>
+            <button onclick="alert('Importar Cta Sabadell')">Cta Sabadell</button>
+            <button onclick="alert('Importar Tarjeta Sabadell')">Tarj Sabadell</button>
+        </div>
+        <button style="background: #217346; color: white; margin-left: auto;">Exportar Consolidado</button>
+    </div>
+
+    <table id="table-bancos">
+        <thead>
+            <tr>
+                <th>FECHA</th>
+                <th>IMPORTE</th>
+                <th>PROVEEDOR</th>
+                <th>CATEGORÍA</th>
+                <th>CANAL</th>
+                <th>CONCEPTO ORIGINAL</th>
+            </tr>
+            <tr class="filter-row">
+                <th><input type="text" placeholder="Filtrar fecha..."></th>
+                <th><input type="text" placeholder="Filtrar importe..."></th>
+                <th><input type="text" placeholder="Filtrar prov..."></th>
+                <th><input type="text" placeholder="Filtrar cat..."></th>
+                <th><input type="text" placeholder="Filtrar canal..."></th>
+                <th><input type="text" placeholder="Buscar concepto..."></th>
+            </tr>
+        </thead>
+        <tbody id="body-bancos">
+            </tbody>
+    </table>
+</div>
+
+<div id="ventas" class="content">
+    <div class="toolbar">
+        <input type="file" id="import-ventas" hidden onchange="processVentas(this)">
+        <button onclick="document.getElementById('import-ventas').click()">✚ Importar CSV Ventas</button>
+    </div>
+    <table id="table-ventas">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Category Name</th>
+                <th>Units</th>
+                <th>Price Per Unit</th>
+                <th>Price</th>
+            </tr>
+            <tr class="filter-row">
+                <th><input type="text" placeholder="Buscar producto..."></th>
+                <th><input type="text" placeholder="Filtrar categoría..."></th>
+                <th></th>
+                <th></th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody id="body-ventas"></tbody>
+    </table>
+</div>
+
+<script>
+    // Lógica de Tabs
+    function showTab(tabId) {
+        document.querySelectorAll('.content').forEach(c => c.classList.remove('active'));
+        document.querySelectorAll('.tab-button').forEach(b => b.classList.remove('active'));
+        document.getElementById(tabId).classList.add('active');
+        event.currentTarget.classList.add('active');
+    }
+
+    // Procesamiento básico de archivos (Lógica inicial)
+    function processFile(input, canal) {
+        const file = input.files[0];
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            // Aquí irá la lógica de JS para parsear CSV/Excel y mapear columnas
+            alert("Archivo de " + canal + " cargado. En la fase de JS definiremos el mapeo de columnas específico.");
+            addDummyRow(canal);
+        };
+        reader.readAsText(file);
+    }
+
+    function addDummyRow(canal) {
+        const body = document.getElementById('body-bancos');
+        const row = `<tr>
+            <td>01/03/2026</td>
+            <td>-45.20</td>
+            <td><span class="badge-pending" onclick="asignarProv(this)">Asignar Proveedor</span></td>
+            <td><span class="badge-pending" onclick="asignarCat(this)">Asignar Categoría</span></td>
+            <td>${canal}</td>
+            <td>COMPRA SUPERMERCADO 0021</td>
+        </tr>`;
+        body.innerHTML += row;
+    }
+
+    function asignarProv(el) {
+        let p = prompt("Introduce el Proveedor:");
+        if(p) el.parentElement.innerHTML = p;
+    }
+
+    function asignarCat(el) {
+        let c = prompt("Introduce la Categoría:");
+        if(c) el.parentElement.innerHTML = c;
+    }
+
+    // Filtros en tiempo real (Prototipo funcional)
+    document.querySelectorAll('.filter-row input').forEach(input => {
+        input.addEventListener('keyup', function() {
+            const table = this.closest('table');
+            const index = Array.from(this.parentElement.parentElement.children).indexOf(this.parentElement);
+            const value = this.value.toLowerCase();
+            const rows = table.querySelectorAll('tbody tr');
+            
+            rows.forEach(row => {
+                const text = row.children[index].textContent.toLowerCase();
+                row.style.display = text.includes(value) ? '' : 'none';
+            });
+        });
+    });
+</script>
+
+</body>
+</html>

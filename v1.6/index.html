@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Business Tracker Pro v5.1 - SOLID Edition</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --green: #217346; --blue: #004481; --bg: #f4f7f6; --border: #ddd; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--bg); font-size: 12px; }
+        
+        header { background: var(--green); color: white; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 100; }
+        .main-tabs { display: flex; background: #fff; border-bottom: 1px solid var(--border); }
+        .tab-link { padding: 12px 20px; border: none; background: none; cursor: pointer; font-weight: bold; color: #666; }
+        .tab-link.active { color: var(--green); border-bottom: 3px solid var(--green); }
+
+        .page-content { display: none; padding: 20px; }
+        .page-content.active { display: block; }
+
+        /* Estructura Sidebar */
+        .with-sidebar { display: flex; gap: 20px; }
+        .sidebar { width: 150px; display: flex; flex-direction: column; gap: 5px; background: #fff; padding: 10px; border-radius: 8px; border: 1px solid var(--border); }
+        .sub-tab-btn { padding: 8px; text-align: left; border: none; background: none; cursor: pointer; border-radius: 4px; font-size: 11px; }
+        .sub-tab-btn.active { background: var(--green); color: white; }
+
+        /* Tablas */
+        .table-res { overflow-x: auto; background: white; border-radius: 8px; border: 1px solid var(--border); margin-top: 10px; }
+        table { width: 100%; border-collapse: collapse; min-width: 1000px; }
+        th { background: #f8f9fa; padding: 10px; border: 1px solid var(--border); cursor: pointer; position: sticky; top: 0; }
+        td { padding: 8px; border: 1px solid var(--border); white-space: nowrap; }
+        .negativo { color: #d93025; font-weight: bold; }
+        
+        /* Modales */
+        .overlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:999; }
+        .modal { display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:white; padding:20px; border-radius:8px; z-index:1000; width: 400px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
+        .import-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; }
+        .btn-sel { padding: 10px; border: 1px solid var(--green); background: #fff; color: var(--green); border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .btn-sel:hover { background: var(--green); color: #fff; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div><strong>Business Tracker Pro v5.1</strong></div>
+    <div id="balance-head" style="font-weight: bold;">Balance: 0.00 €</div>
+</header>
+
+<div class="main-tabs">
+    <button class="tab-link active" onclick="showPage('p-cons')">📊 Consolidado</button>
+    <button class="tab-link" onclick="showPage('p-ventas')">💰 Ventas</button>
+    <button class="tab-link" onclick="showPage('p-tablero')">🖥️ Tablero</button>
+    <button class="tab-link" onclick="showPage('p-resumen')">📋 Resumen</button>
+    <button class="tab-link" onclick="showPage('p-graficas')">📈 Gráficas</button>
+</div>
+
+<div id="p-cons" class="page-content active">
+    <button class="btn-sel" style="background:var(--green); color:white" onclick="openModal('m-import')">📥 CARGAR EXTRACTOS BANCARIOS</button>
+    <div class="table-res">
+        <table>
+            <thead>
+                <tr>
+                    <th onclick="toggleSort('fecha')">FECHA ↕</th>
+                    <th onclick="toggleSort('importe')">IMPORTE ↕</th>
+                    <th onclick="toggleSort('categoria')">CATEGORÍA ↕</th>
+                    <th onclick="toggleSort('proveedor')">PROVEEDOR ↕</th>
+                    <th onclick="toggleSort('canal')">CANAL ↕</th>
+                    <th>CONCEPTO ORIGINAL / EXTRA</th>
+                </tr>
+            </thead>
+            <tbody id="body-cons"></tbody>
+        </table>
+    </div>
+</div>
+
+<div id="p-ventas" class="page-content">
+    <button class="btn-sel" onclick="document.getElementById('sales-in').click()">📂 IMPORTAR VENTAS (LAST.APP)</button>
+    <input type="file" id="sales-in" hidden onchange="handleSalesImport(this)">
+    <div class="table-res">
+        <table>
+            <thead><tr><th>FECHA</th><th>PRODUCTO</th><th>CATEGORÍA</th><th>UDS</th><th>PRECIO U.</th><th>TOTAL</th></tr></thead>
+            <tbody id="body-ventas"></tbody>
+        </table>
+    </div>
+</div>
+
+<div class="overlay" id="overlay" onclick="closeModals()"></div>
+<div class="modal" id="m-import">
+    <h3 style="margin-top:0">Selecciona el origen del archivo</h3>
+    <div class="import-grid">
+        <button class="btn-sel" onclick="clickIn('in-mc')">BBVA MC</button>
+        <button class="btn-sel" onclick="clickIn('in-mt')">BBVA MT</button>
+        <button class="btn-sel" onclick="clickIn('in-lalo')">T. Lalo</button>
+        <button class="btn-sel" onclick="clickIn('in-ceci')">T. Ceci</button>
+        <button class="btn-sel" onclick="clickIn('in-emi')">T. Emi</button>
+        <button class="btn-sel" onclick="clickIn('in-sab-cta')">Sab. Cuenta</button>
+        <button class="btn-sel" onclick="clickIn('in-sab-tarj')">Sab. Tarjeta</button>
+    </div>
+    <input type="file" id="in-mc" hidden onchange="processBank(this, 'BBVA MC')">
+    <input type="file" id="in-mt" hidden onchange="processBank(this, 'BBVA MT')">
+    <input type="file" id="in-lalo" hidden onchange="processBank(this, 'T. Lalo')">
+    <input type="file" id="in-ceci" hidden onchange="processBank(this, 'T. Ceci')">
+    <input type="file" id="in-emi" hidden onchange="processBank(this, 'T. Emi')">
+    <input type="file" id="in-sab-cta" hidden onchange="processBank(this, 'Sab. Cuenta')">
+    <input type="file" id="in-sab-tarj" hidden onchange="processBank(this, 'Sab. Tarjeta')">
+</div>
+
+<script>
+    let db = JSON.parse(localStorage.getItem('db_v51')) || [];
+    let sales = JSON.parse(localStorage.getItem('sales_v51')) || [];
+    let sortOrder = 1;
+
+    function showPage(id) {
+        document.querySelectorAll('.page-content').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.tab-link').forEach(b => b.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        event.currentTarget.classList.add('active');
+    }
+
+    function openModal(id) { document.getElementById('overlay').style.display='block'; document.getElementById(id).style.display='block'; }
+    function closeModals() { document.getElementById('overlay').style.display='none'; document.querySelectorAll('.modal').forEach(m=>m.style.display='none'); }
+    function clickIn(id) { document.getElementById(id).click(); }
+
+    function processBank(input, canal) {
+        Papa.parse(input.files[0], {
+            skipEmptyLines: true,
+            encoding: "ISO-8859-1",
+            complete: (res) => {
+                const raw = res.data;
+                raw.forEach((row, i) => {
+                    let item = { fecha:'', importe:0, concepto:'', canal:canal, categoria:'', proveedor:'', extra:'' };
+                    
+                    // Lógica de limpieza específica por archivo
+                    if (canal.includes('BBVA MC') || canal.includes('BBVA MT')) {
+                        if (i < 15) return;
+                        item.fecha = row[2]; item.concepto = row[5]; item.extra = row[6] + " " + row[7];
+                        item.importe = parseFloat(row[8]?.replace('.','').replace(',','.')) || 0;
+                    } else if (canal === 'T. Lalo') {
+                        if (i < 17) return;
+                        item.fecha = row[2]; item.concepto = row[3]; item.importe = parseFloat(row[5]?.replace(',','.')) || 0;
+                    } else if (canal.includes('T. Ceci') || canal.includes('T. Emi')) {
+                        let r = row[0].split(';'); if(r.length < 4) return;
+                        item.fecha = r[0]; item.concepto = r[1]; item.importe = parseFloat(r[3].replace(',','.')) || 0;
+                    } else if (canal === 'Sab. Cuenta') {
+                        if (i < 8) return;
+                        item.fecha = row[0]; item.concepto = row[1]; item.importe = parseFloat(row[3]?.replace(',','.')) || 0;
+                    } else if (canal === 'Sab. Tarjeta') {
+                        if (i < 11) return;
+                        item.fecha = row[0] + "/2026"; item.concepto = row[1]; 
+                        item.importe = (parseFloat(row[4]?.replace(',','.')) || 0) * -1; // Invertir a negativo
+                    }
+
+                    if (item.fecha && !db.find(x => x.fecha === item.fecha && x.importe === item.importe && x.concepto === item.concepto)) {
+                        db.push(item);
+                    }
+                });
+                save(); renderAll(); closeModals();
+            }
+        });
+    }
+
+    function handleSalesImport(input) {
+        let date = prompt("Introduce la fecha de este reporte (DD/MM/YYYY):", new Date().toLocaleDateString());
+        Papa.parse(input.files[0], {
+            header: true,
+            complete: (res) => {
+                res.data.forEach(row => {
+                    if(row.Name) {
+                        row.FECHA = date;
+                        sales.push(row);
+                    }
+                });
+                save(); renderAll();
+            }
+        });
+    }
+
+    function renderAll() {
+        // Consolidado
+        document.getElementById('body-cons').innerHTML = db.map((r,i) => `
+            <tr>
+                <td>${r.fecha}</td>
+                <td class="${r.importe < 0 ? 'negativo':''}" onclick="editVal(${i},'importe')">✏️ ${r.importe.toFixed(2)} €</td>
+                <td onclick="editVal(${i},'categoria')">✏️ ${r.categoria || '...'}</td>
+                <td onclick="editVal(${i},'proveedor')">✏️ ${r.proveedor || '...'}</td>
+                <td>${r.canal}</td>
+                <td title="${r.extra}">${r.concepto}</td>
+            </tr>
+        `).join('');
+
+        // Ventas
+        document.getElementById('body-ventas').innerHTML = sales.map(s => `
+            <tr><td>${s.FECHA}</td><td>${s.Name}</td><td>${s['Category Name']}</td><td>${s.Units}</td><td>${s['Price Per Unit']}</td><td>${s.Price}</td></tr>
+        `).join('');
+
+        // Balance
+        let bal = db.reduce((a,b) => a + b.importe, 0);
+        document.getElementById('balance-head').innerText = `Balance: ${bal.toFixed(2)} €`;
+    }
+
+    function editVal(idx, key) {
+        let v = prompt(`Nuevo valor para ${key}:`, db[idx][key]);
+        if(v !== null) { db[idx][key] = key==='importe' ? parseFloat(v) : v; save(); renderAll(); }
+    }
+
+    function toggleSort(key) {
+        sortOrder *= -1;
+        db.sort((a,b) => a[key] > b[key] ? sortOrder : -sortOrder);
+        renderAll();
+    }
+
+    function save() { localStorage.setItem('db_v51', JSON.stringify(db)); localStorage.setItem('sales_v51', JSON.stringify(sales)); }
+    window.onload = renderAll;
+</script>
+</body>
+</html>

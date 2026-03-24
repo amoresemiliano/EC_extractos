@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Consolidado Financiero - Business View</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <style>
+        :root { --excel-green: #217346; --bbva-blue: #004481; --sabadell-blue: #006DFF; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; background: #f0f2f5; color: #333; font-size: 13px; }
+        
+        /* Navegación Estilo Excel */
+        .tabs { background: var(--excel-green); display: flex; padding: 10px 20px 0; gap: 5px; }
+        .tab-btn { padding: 10px 25px; border: none; background: #1a5c38; color: #fff; cursor: pointer; border-radius: 6px 6px 0 0; transition: 0.3s; }
+        .tab-btn.active { background: #fff; color: var(--excel-green); font-weight: bold; }
+
+        /* Barra de Herramientas */
+        .toolbar { background: #fff; padding: 15px 20px; border-bottom: 1px solid #dfe3e8; display: flex; gap: 20px; align-items: center; overflow-x: auto; }
+        .group { border-left: 2px solid #eee; padding-left: 15px; display: flex; gap: 8px; align-items: center; }
+        .group label { font-weight: bold; font-size: 11px; text-transform: uppercase; color: #666; width: 60px; }
+        
+        button { padding: 6px 12px; border: 1px solid #ccc; background: #fff; cursor: pointer; border-radius: 4px; font-size: 12px; transition: 0.2s; }
+        button:hover { background: #f8f9fa; border-color: #999; }
+        .btn-import { background: #e8f5e9; color: #2e7d32; border-color: #a5d6a7; font-weight: bold; }
+
+        /* Tabla de Datos */
+        .table-container { padding: 20px; display: none; height: calc(100vh - 150px); overflow: auto; }
+        .table-container.active { display: block; }
+        table { width: 100%; border-collapse: collapse; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        th { background: #f8f9fa; position: sticky; top: 0; z-index: 10; border: 1px solid #dee2e6; padding: 8px; font-weight: 600; text-align: left; }
+        td { border: 1px solid #dee2e6; padding: 6px 10px; white-space: nowrap; }
+        tr:nth-child(even) { background: #fafbfc; }
+        tr:hover { background: #f1f3f4; }
+
+        /* Filtros */
+        .filter-row th { padding: 4px; background: #fff; }
+        .filter-input { width: 95%; padding: 4px; border: 1px solid #ddd; border-radius: 3px; font-size: 11px; }
+
+        /* Categorizador */
+        .cat-tag { background: #e3f2fd; color: #1565c0; padding: 2px 6px; border-radius: 10px; font-size: 10px; cursor: pointer; }
+        .pending { background: #fff3e0; color: #ef6c00; border: 1px dashed #ffb74d; }
+    </style>
+</head>
+<body>
+
+<div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('bancos')">🏦 CONSOLIDADO BANCARIO</button>
+    <button class="tab-btn" onclick="switchTab('ventas')">💰 VENTAS LAST.APP</button>
+</div>
+
+<div class="toolbar">
+    <div class="group">
+        <label>BBVA Cuentas</label>
+        <button class="btn-import" onclick="clickInput('in-bbva-mc')">MC</button>
+        <button class="btn-import" onclick="clickInput('in-bbva-mt')">MT</button>
+    </div>
+    <div class="group">
+        <label>BBVA Tarjetas</label>
+        <button onclick="clickInput('in-tarj-lalo')">Lalo</button>
+        <button onclick="clickInput('in-tarj-ceci')">Ceci</button>
+        <button onclick="clickInput('in-tarj-emi')">Emi</button>
+    </div>
+    <div class="group">
+        <label>Sabadell</label>
+        <button onclick="clickInput('in-sab-cta')">Cuenta</button>
+        <button onclick="clickInput('in-sab-tarj')">Tarjeta</button>
+    </div>
+    <div class="group">
+        <label>Ventas</label>
+        <button class="btn-import" onclick="clickInput('in-ventas')">Importar CSV Ventas</button>
+    </div>
+
+    <input type="file" id="in-bbva-mc" hidden onchange="handleFile(this, 'BBVA MC')">
+    <input type="file" id="in-bbva-mt" hidden onchange="handleFile(this, 'BBVA MT')">
+    <input type="file" id="in-tarj-lalo" hidden onchange="handleFile(this, 'Tarjeta Lalo')">
+    <input type="file" id="in-tarj-ceci" hidden onchange="handleFile(this, 'Tarjeta Ceci')">
+    <input type="file" id="in-tarj-emi" hidden onchange="handleFile(this, 'Tarjeta Emi')">
+    <input type="file" id="in-sab-cta" hidden onchange="handleFile(this, 'Sabadell Cta')">
+    <input type="file" id="in-sab-tarj" hidden onchange="handleFile(this, 'Sabadell Tarj')">
+    <input type="file" id="in-ventas" hidden onchange="handleVentas(this)">
+</div>
+
+<div id="bancos" class="table-container active">
+    <table id="tbl-bancos">
+        <thead>
+            <tr>
+                <th>FECHA</th>
+                <th>IMPORTE</th>
+                <th>CATEGORÍA</th>
+                <th>PROVEEDOR</th>
+                <th>CANAL</th>
+                <th>CONCEPTO ORIGINAL</th>
+            </tr>
+            <tr class="filter-row">
+                <th><input type="text" class="filter-input" onkeyup="filterTable(this, 0)"></th>
+                <th><input type="text" class="filter-input" onkeyup="filterTable(this, 1)"></th>
+                <th><input type="text" class="filter-input" onkeyup="filterTable(this, 2)"></th>
+                <th><input type="text" class="filter-input" onkeyup="filterTable(this, 3)"></th>
+                <th><input type="text" class="filter-input" onkeyup="filterTable(this, 4)"></th>
+                <th><input type="text" class="filter-input" onkeyup="filterTable(this, 5)"></th>
+            </tr>
+        </thead>
+        <tbody id="tbody-bancos"></tbody>
+    </table>
+</div>
+
+<div id="ventas" class="table-container">
+    <table id="tbl-ventas">
+        <thead>
+            <tr>
+                <th>PRODUCTO</th>
+                <th>CATEGORÍA</th>
+                <th>UNIDADES</th>
+                <th>PRECIO U.</th>
+                <th>TOTAL</th>
+            </tr>
+            <tr class="filter-row">
+                <th><input type="text" class="filter-input" onkeyup="filterTable(this, 0)"></th>
+                <th><input type="text" class="filter-input" onkeyup="filterTable(this, 1)"></th>
+                <th><input type="text" class="filter-input" onkeyup="filterTable(this, 2)"></th>
+                <th><input type="text" class="filter-input" onkeyup="filterTable(this, 3)"></th>
+                <th><input type="text" class="filter-input" onkeyup="filterTable(this, 4)"></th>
+            </tr>
+        </thead>
+        <tbody id="tbody-ventas"></tbody>
+    </table>
+</div>
+
+<script>
+    function clickInput(id) { document.getElementById(id).click(); }
+    
+    function switchTab(tab) {
+        document.querySelectorAll('.table-container').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(tab).classList.add('active');
+        event.target.classList.add('active');
+    }
+
+    // Lógica de Importación de Bancos
+    function handleFile(input, canal) {
+        Papa.parse(input.files[0], {
+            complete: function(results) {
+                const data = results.data;
+                // Limpieza para BBVA: Busca la fila que contiene "F. CONTABLE" o "Fecha"
+                let startRow = 0;
+                for(let i=0; i<data.length; i++) {
+                    if (data[i].some(cell => String(cell).includes('F. CONTABLE') || String(cell).includes('Fecha'))) {
+                        startRow = i + 1;
+                        break;
+                    }
+                }
+                
+                const processRows = data.slice(startRow);
+                const tbody = document.getElementById('tbody-bancos');
+
+                processRows.forEach(row => {
+                    // Filtrar filas vacías o con formato incorrecto
+                    const cleanRow = row.filter(cell => cell !== "");
+                    if(cleanRow.length < 2) return;
+
+                    const tr = document.createElement('tr');
+                    // Mapeo dinámico basado en estructura BBVA detectada
+                    const fecha = row[2] || row[0] || '---';
+                    const concepto = row[5] || row[1] || '---';
+                    const importe = row[8] || row[4] || '0';
+                    
+                    tr.innerHTML = `
+                        <td>${fecha}</td>
+                        <td style="color: ${parseFloat(importe) < 0 ? 'red':'green'}">${importe}</td>
+                        <td><span class="cat-tag pending" onclick="editCell(this)">Asignar...</span></td>
+                        <td><span class="cat-tag pending" onclick="editCell(this)">Asignar...</span></td>
+                        <td>${canal}</td>
+                        <td title="${concepto}">${concepto.substring(0,30)}...</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+        });
+    }
+
+    // Lógica de Ventas
+    function handleVentas(input) {
+        Papa.parse(input.files[0], {
+            header: true,
+            skipEmptyLines: true,
+            complete: function(results) {
+                const tbody = document.getElementById('tbody-ventas');
+                results.data.forEach(row => {
+                    if(!row.Name) return;
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${row.Name}</td>
+                        <td>${row["Category Name"]}</td>
+                        <td>${row.Units}</td>
+                        <td>${row["Price Per Unit"]} €</td>
+                        <td><b>${row.Price} €</b></td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+        });
+    }
+
+    function editCell(el) {
+        const val = prompt("Ingresa el nuevo valor:");
+        if(val) {
+            el.innerText = val;
+            el.classList.remove('pending');
+        }
+    }
+
+    function filterTable(input, index) {
+        const filter = input.value.toUpperCase();
+        const table = input.closest('table');
+        const rows = table.getElementsByTagName('tr');
+
+        for (let i = 2; i < rows.length; i++) {
+            const td = rows[i].getElementsByTagName('td')[index];
+            if (td) {
+                const text = td.textContent || td.innerText;
+                rows[i].style.display = text.toUpperCase().indexOf(filter) > -1 ? "" : "none";
+            }
+        }
+    }
+</script>
+</body>
+</html>

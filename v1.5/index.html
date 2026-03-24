@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Business Tracker Pro v5.0</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --green: #217346; --blue: #004481; --bg: #f4f7f6; --border: #ddd; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--bg); font-size: 12px; }
+        
+        /* Layout Mobile First */
+        header { background: var(--green); color: white; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 100; }
+        .main-tabs { display: flex; background: #fff; overflow-x: auto; border-bottom: 1px solid var(--border); }
+        .tab-link { padding: 12px 20px; border: none; background: none; cursor: pointer; font-weight: bold; color: #666; white-space: nowrap; }
+        .tab-link.active { color: var(--green); border-bottom: 3px solid var(--green); }
+
+        /* Contenedores */
+        .page-content { display: none; padding: 20px; animation: fadeIn 0.3s; }
+        .page-content.active { display: block; }
+
+        /* Estructura con Sidebar para Tablero y Resumen */
+        .with-sidebar { display: flex; gap: 20px; }
+        .sidebar { width: 150px; display: flex; flex-direction: column; gap: 5px; background: #fff; padding: 10px; border-radius: 8px; border: 1px solid var(--border); height: fit-content; }
+        .sub-tab-btn { padding: 8px; text-align: left; border: 1px solid transparent; background: none; cursor: pointer; border-radius: 4px; font-size: 11px; }
+        .sub-tab-btn:hover { background: #f0f0f0; }
+        .sub-tab-btn.active { background: var(--green); color: white; }
+
+        /* Tablas Estilo Excel */
+        .table-res { overflow-x: auto; background: white; border-radius: 8px; border: 1px solid var(--border); margin-top: 10px; }
+        table { width: 100%; border-collapse: collapse; min-width: 800px; }
+        th { background: #f8f9fa; padding: 10px; border: 1px solid var(--border); cursor: pointer; position: sticky; top: 0; }
+        td { padding: 8px; border: 1px solid var(--border); white-space: nowrap; }
+        .edit-btn { cursor: pointer; color: var(--green); margin-right: 5px; }
+
+        /* KPIs Table */
+        .kpi-table th { background: #333; color: white; }
+        .kpi-cell { text-align: center; border: 1px solid #eee; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<header>
+    <div><strong>Business Tracker Pro v5.0</strong></div>
+    <div id="status-msg" style="font-size:10px; opacity:0.8">Listo para importar</div>
+</header>
+
+<div class="main-tabs">
+    <button class="tab-link active" onclick="showPage('p-cons')">📊 Consolidado</button>
+    <button class="tab-link" onclick="showPage('p-ventas')">💰 Ventas</button>
+    <button class="tab-link" onclick="showPage('p-tablero')">🖥️ Tablero</button>
+    <button class="tab-link" onclick="showPage('p-resumen')">📋 Resumen</button>
+    <button class="tab-link" onclick="showPage('p-graficas')">📈 Gráficas</button>
+</div>
+
+<div id="p-cons" class="page-content active">
+    <div class="toolbar" style="margin-bottom:15px">
+        <button onclick="document.getElementById('file-in').click()">➕ Importar Archivo (Cuentas/Tarjetas)</button>
+        <input type="file" id="file-in" hidden onchange="handleBankImport(this)">
+    </div>
+    <div class="table-res">
+        <table>
+            <thead>
+                <tr>
+                    <th onclick="toggleSort('fecha')">FECHA ↕</th>
+                    <th onclick="toggleSort('importe')">IMPORTE ↕</th>
+                    <th onclick="toggleSort('categoria')">CATEGORÍA ↕</th>
+                    <th onclick="toggleSort('proveedor')">PROVEEDOR ↕</th>
+                    <th onclick="toggleSort('canal')">CANAL ↕</th>
+                    <th>CONCEPTO / EXTRA</th>
+                </tr>
+            </thead>
+            <tbody id="body-cons"></tbody>
+        </table>
+    </div>
+</div>
+
+<div id="p-ventas" class="page-content">
+    <button onclick="document.getElementById('sales-in').click()">📂 Cargar Ventas CSV</button>
+    <input type="file" id="sales-in" hidden onchange="handleSalesImport(this)">
+    <div class="table-res">
+        <table id="tbl-ventas">
+            <thead><tr><th>Nombre</th><th>Categoría</th><th>Uds</th><th>Precio U.</th><th>Total</th></tr></thead>
+            <tbody id="body-ventas"></tbody>
+        </table>
+    </div>
+</div>
+
+<div id="p-tablero" class="page-content">
+    <div class="with-sidebar">
+        <div class="sidebar">
+            <button class="sub-tab-btn active">Palencia</button>
+            <button class="sub-tab-btn">Cierres</button>
+            <button class="sub-tab-btn">Apps</button>
+            <button class="sub-tab-btn">Clientes</button>
+        </div>
+        <div class="main-view">
+            <h2>Vista Tablero</h2>
+            <p>Selecciona una opción a la izquierda para ver los detalles.</p>
+        </div>
+    </div>
+</div>
+
+<div id="p-resumen" class="page-content">
+    <div class="with-sidebar">
+        <div class="sidebar">
+            <button class="sub-tab-btn active">Caja</button>
+            <button class="sub-tab-btn" onclick="renderKPIs()">KPIs</button>
+            <button class="sub-tab-btn">Ventas</button>
+            <button class="sub-tab-btn">PEQ</button>
+            <button class="sub-tab-btn">Proveedores</button>
+        </div>
+        <div class="main-view" id="resumen-view">
+            <h2>Vista Resumen</h2>
+            <div id="kpi-zone"></div>
+        </div>
+    </div>
+</div>
+
+<div id="p-graficas" class="page-content">
+    <div style="max-width: 500px; margin: auto;">
+        <canvas id="expenseChart"></canvas>
+    </div>
+</div>
+
+<script>
+    let db = JSON.parse(localStorage.getItem('db_v5')) || [];
+    let sales = JSON.parse(localStorage.getItem('sales_v5')) || [];
+    let brain = JSON.parse(localStorage.getItem('brain_v5')) || {};
+    let sortDir = 1;
+
+    function showPage(id) {
+        document.querySelectorAll('.page-content').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.tab-link').forEach(b => b.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        event.currentTarget.classList.add('active');
+        if(id === 'p-graficas') renderCharts();
+    }
+
+    // --- MOTOR DE IMPORTACIÓN ---
+    function handleBankImport(input) {
+        Papa.parse(input.files[0], {
+            skipEmptyLines: true,
+            complete: (results) => {
+                let newRows = 0;
+                results.data.forEach(row => {
+                    // Hash único para evitar duplicados: Fecha + Importe + Concepto
+                    let hash = btoa(row.join('|'));
+                    if (db.find(r => r.hash === hash)) return;
+
+                    // Mapeo básico (ajustar según canal detectado)
+                    let item = {
+                        fecha: row[0] || '',
+                        importe: parseFloat(row[3]) || 0,
+                        concepto: row[1] || '',
+                        canal: 'Importado',
+                        categoria: '',
+                        proveedor: '',
+                        hash: hash
+                    };
+                    if(item.fecha) { db.push(item); newRows++; }
+                });
+                save();
+                renderCons();
+                alert(`Importadas ${newRows} filas nuevas.`);
+            }
+        });
+    }
+
+    function handleSalesImport(input) {
+        Papa.parse(input.files[0], {
+            header: true,
+            complete: (res) => {
+                sales = res.data.filter(r => r.Name);
+                save();
+                renderSales();
+            }
+        });
+    }
+
+    // --- RENDERS ---
+    function renderCons() {
+        const body = document.getElementById('body-cons');
+        body.innerHTML = db.map((r, i) => `
+            <tr>
+                <td>${r.fecha}</td>
+                <td style="color:${r.importe < 0 ? 'red':'green'}">
+                    <span class="edit-btn" onclick="editVal(${i}, 'importe')">✏️</span>${r.importe}
+                </td>
+                <td><span class="edit-btn" onclick="editVal(${i}, 'categoria')">✏️</span>${r.categoria || '...'}</td>
+                <td><span class="edit-btn" onclick="editVal(${i}, 'proveedor')">✏️</span>${r.proveedor || '...'}</td>
+                <td>${r.canal}</td>
+                <td title="${r.concepto}">${r.concepto.substring(0,40)}</td>
+            </tr>
+        `).join('');
+    }
+
+    function renderSales() {
+        const body = document.getElementById('body-ventas');
+        body.innerHTML = sales.map(s => `
+            <tr><td>${s.Name}</td><td>${s['Category Name']}</td><td>${s.Units}</td><td>${s['Price Per Unit']}</td><td>${s.Price}</td></tr>
+        `).join('');
+    }
+
+    function renderKPIs() {
+        let html = `<h3>KPIs - Tabla Horaria</h3>
+            <select><option>Ventas</option><option>Monto</option><option>Comensales</option></select>
+            <div class="table-res"><table class="kpi-table"><tr><th>Día / Hora</th>`;
+        for(let h=11; h<=23; h++) html += `<th>${h}h</th>`;
+        html += `</tr>`;
+        ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'].forEach(d => {
+            html += `<tr><td><b>${d}</b></td>`;
+            for(let h=11; h<=23; h++) html += `<td class="kpi-cell">-</td>`;
+            html += `</tr>`;
+        });
+        html += `</table></div>`;
+        document.getElementById('kpi-zone').innerHTML = html;
+    }
+
+    function renderCharts() {
+        const ctx = document.getElementById('expenseChart').getContext('2d');
+        const cats = [...new Set(db.map(r => r.categoria || 'Sin Categoría'))];
+        const totals = cats.map(c => db.filter(r => r.categoria === c).reduce((acc, curr) => acc + curr.importe, 0));
+        
+        if(window.myChart) window.myChart.destroy();
+        window.myChart = new Chart(ctx, {
+            type: 'pie',
+            data: { labels: cats, datasets: [{ data: totals, backgroundColor: ['#FF6384','#36A2EB','#FFCE56','#4BC0C0'] }] }
+        });
+    }
+
+    // --- UTILS ---
+    function editVal(idx, key) {
+        let val = prompt(`Nuevo valor para ${key}:`, db[idx][key]);
+        if(val !== null) {
+            db[idx][key] = (key === 'importe') ? parseFloat(val) : val;
+            save(); renderCons();
+        }
+    }
+
+    function toggleSort(col) {
+        sortDir *= -1;
+        db.sort((a, b) => a[col] > b[col] ? sortDir : -sortDir);
+        renderCons();
+    }
+
+    function save() {
+        localStorage.setItem('db_v5', JSON.stringify(db));
+        localStorage.setItem('sales_v5', JSON.stringify(sales));
+    }
+
+    window.onload = () => { renderCons(); renderSales(); };
+</script>
+</body>
+</html>
